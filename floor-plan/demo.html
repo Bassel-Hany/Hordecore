@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Floor Plan — Hordecore Preview</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:#0d0f14; --surface:#161922; --surface-2:#1e2330;
+      --border:rgba(255,255,255,.08); --text:#e8eaf0; --text-muted:#7b839a;
+      --pin-office:#4f8ef7; --pin-pump:#f74f6e; --pin-light:#f7c14f; --pin-hvac:#4ff7b8;
+      --shadow-sm:0 2px 8px rgba(0,0,0,.5); --shadow-md:0 4px 20px rgba(0,0,0,.7);
+      --toolbar-h:52px; --panel-w:280px; --transition:160ms cubic-bezier(.4,0,.2,1);
+    }
+    body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:var(--bg); color:var(--text); height:100dvh; overflow:hidden; user-select:none; }
+    .app { display:grid; grid-template-rows:var(--toolbar-h) 1fr; grid-template-columns:1fr var(--panel-w); height:100dvh; }
+
+    /* toolbar */
+    .toolbar { grid-column:1/-1; display:flex; align-items:center; gap:16px; padding:0 16px; background:var(--surface); border-bottom:1px solid var(--border); z-index:10; }
+    .toolbar__brand { display:flex; align-items:center; gap:10px; font-weight:600; font-size:.875rem; white-space:nowrap; flex-shrink:0; }
+    .toolbar__filters { display:flex; align-items:center; gap:6px; flex:1; }
+    .filter-btn { display:flex; align-items:center; gap:6px; padding:5px 12px; border:1px solid var(--border); border-radius:6px; background:transparent; color:var(--text-muted); font-size:.8rem; font-weight:500; cursor:pointer; transition:all var(--transition); white-space:nowrap; }
+    .filter-btn:hover,.filter-btn.active { background:var(--surface-2); color:var(--text); border-color:rgba(255,255,255,.18); }
+    .pin-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+    .pin-dot--office{background:var(--pin-office)} .pin-dot--pump{background:var(--pin-pump)} .pin-dot--light{background:var(--pin-light)} .pin-dot--hvac{background:var(--pin-hvac)}
+    .toolbar__actions { display:flex; align-items:center; gap:4px; flex-shrink:0; }
+    .icon-btn { width:32px; height:32px; display:flex; align-items:center; justify-content:center; border:1px solid var(--border); border-radius:6px; background:transparent; color:var(--text-muted); cursor:pointer; transition:all var(--transition); }
+    .icon-btn:hover { background:var(--surface-2); color:var(--text); }
+
+    /* canvas */
+    .canvas-wrap { grid-column:1; position:relative; overflow:hidden; background:#0a0c10; cursor:grab; }
+    .canvas-wrap.dragging { cursor:grabbing; }
+    .canvas { position:absolute; transform-origin:0 0; will-change:transform; }
+    .floor-svg { display:block; width:1400px; max-width:none; }
+    .pins-layer { position:absolute; inset:0; pointer-events:none; }
+
+    /* pins */
+    .pin { position:absolute; transform:translate(-50%,-100%); display:flex; flex-direction:column; align-items:center; cursor:pointer; pointer-events:all; transition:opacity var(--transition),filter var(--transition); }
+    .pin.hidden { opacity:0; pointer-events:none; }
+    .pin__bubble { position:relative; display:flex; align-items:center; gap:6px; padding:5px 10px 5px 7px; border-radius:8px; font-size:.75rem; font-weight:600; letter-spacing:.01em; white-space:nowrap; box-shadow:var(--shadow-sm); transition:transform var(--transition),box-shadow var(--transition),background var(--transition),border-color var(--transition); border:1.5px solid transparent; }
+    .pin__icon { width:18px; height:18px; flex-shrink:0; display:flex; align-items:center; justify-content:center; border-radius:4px; }
+    .pin__bubble::after { content:''; position:absolute; bottom:-7px; left:50%; transform:translateX(-50%); width:0; height:0; border-left:7px solid transparent; border-right:7px solid transparent; border-top:8px solid currentColor; transition:border-top-color var(--transition); }
+    .pin__dot { width:6px; height:6px; border-radius:50%; margin-top:8px; border:1.5px solid rgba(255,255,255,.3); transition:transform var(--transition),background var(--transition); }
+
+    /* office */
+    .pin[data-type="office"] .pin__bubble { background:rgba(79,142,247,.15); color:#a8c8ff; border-color:rgba(79,142,247,.3); }
+    .pin[data-type="office"] .pin__bubble::after { color:rgba(79,142,247,.3); }
+    .pin[data-type="office"] .pin__icon { background:rgba(79,142,247,.25); color:var(--pin-office); }
+    .pin[data-type="office"] .pin__dot { background:var(--pin-office); }
+    /* pump */
+    .pin[data-type="pump"] .pin__bubble { background:rgba(247,79,110,.15); color:#ffa8b8; border-color:rgba(247,79,110,.3); }
+    .pin[data-type="pump"] .pin__bubble::after { color:rgba(247,79,110,.3); }
+    .pin[data-type="pump"] .pin__icon { background:rgba(247,79,110,.25); color:var(--pin-pump); }
+    .pin[data-type="pump"] .pin__dot { background:var(--pin-pump); }
+    /* light */
+    .pin[data-type="light"] .pin__bubble { background:rgba(247,193,79,.15); color:#ffe0a0; border-color:rgba(247,193,79,.3); }
+    .pin[data-type="light"] .pin__bubble::after { color:rgba(247,193,79,.3); }
+    .pin[data-type="light"] .pin__icon { background:rgba(247,193,79,.25); color:var(--pin-light); }
+    .pin[data-type="light"] .pin__dot { background:var(--pin-light); }
+    /* hvac */
+    .pin[data-type="hvac"] .pin__bubble { background:rgba(79,247,184,.15); color:#a0ffdf; border-color:rgba(79,247,184,.3); }
+    .pin[data-type="hvac"] .pin__bubble::after { color:rgba(79,247,184,.4); }
+    .pin[data-type="hvac"] .pin__icon { background:rgba(79,247,184,.25); color:var(--pin-hvac); }
+    .pin[data-type="hvac"] .pin__dot { background:var(--pin-hvac); }
+
+    /* hover */
+    .pin:hover .pin__bubble { transform:translateY(-3px) scale(1.04); box-shadow:var(--shadow-md); }
+    .pin[data-type="office"]:hover .pin__bubble { background:rgba(79,142,247,.28); border-color:rgba(79,142,247,.6); }
+    .pin[data-type="pump"]:hover   .pin__bubble { background:rgba(247,79,110,.28); border-color:rgba(247,79,110,.6); }
+    .pin[data-type="light"]:hover  .pin__bubble { background:rgba(247,193,79,.28); border-color:rgba(247,193,79,.6); }
+    .pin[data-type="hvac"]:hover   .pin__bubble { background:rgba(79,247,184,.28); border-color:rgba(79,247,184,.6); }
+    .pin:hover .pin__dot { transform:scale(1.4); }
+
+    /* selected */
+    .pin.selected .pin__bubble { transform:translateY(-3px) scale(1.06); }
+    .pin[data-type="office"].selected .pin__bubble { background:rgba(79,142,247,.9); color:#fff; border-color:rgba(79,142,247,1); box-shadow:0 4px 24px rgba(79,142,247,.5); }
+    .pin[data-type="office"].selected .pin__bubble::after { color:rgba(79,142,247,1); }
+    .pin[data-type="office"].selected .pin__icon { background:rgba(255,255,255,.2); color:#fff; }
+    .pin[data-type="pump"].selected .pin__bubble { background:rgba(247,79,110,.9); color:#fff; border-color:rgba(247,79,110,1); box-shadow:0 4px 24px rgba(247,79,110,.5); }
+    .pin[data-type="pump"].selected .pin__bubble::after { color:rgba(247,79,110,1); }
+    .pin[data-type="pump"].selected .pin__icon { background:rgba(255,255,255,.2); color:#fff; }
+    .pin[data-type="light"].selected .pin__bubble { background:rgba(247,193,79,.9); color:#1a1200; border-color:rgba(247,193,79,1); box-shadow:0 4px 24px rgba(247,193,79,.5); }
+    .pin[data-type="light"].selected .pin__bubble::after { color:rgba(247,193,79,1); }
+    .pin[data-type="light"].selected .pin__icon { background:rgba(0,0,0,.15); color:#1a1200; }
+    .pin[data-type="hvac"].selected .pin__bubble { background:rgba(79,247,184,.9); color:#001a10; border-color:rgba(79,247,184,1); box-shadow:0 4px 24px rgba(79,247,184,.5); }
+    .pin[data-type="hvac"].selected .pin__bubble::after { color:rgba(79,247,184,1); }
+    .pin[data-type="hvac"].selected .pin__icon { background:rgba(0,0,0,.15); color:#001a10; }
+    .pin.selected .pin__dot { transform:scale(1.6); box-shadow:0 0 0 3px rgba(255,255,255,.15); }
+    .pin.selected::before { content:''; position:absolute; bottom:0; left:50%; transform:translateX(-50%); width:18px; height:18px; border-radius:50%; border:2px solid currentColor; opacity:0; animation:pulse 2s ease-out infinite; }
+    @keyframes pulse { 0%{opacity:.6;transform:translateX(-50%) scale(.6)} 100%{opacity:0;transform:translateX(-50%) scale(2.2)} }
+
+    /* detail panel */
+    .detail-panel { grid-column:2; grid-row:2; background:var(--surface); border-left:1px solid var(--border); display:flex; flex-direction:column; overflow-y:auto; }
+    .detail-panel__empty { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; color:var(--text-muted); padding:32px; text-align:center; font-size:.85rem; }
+    .detail-panel__content { padding:24px 20px 28px; position:relative; }
+    .detail-close { position:absolute; top:16px; right:16px; width:28px; height:28px; display:flex; align-items:center; justify-content:center; border:1px solid var(--border); border-radius:6px; background:transparent; color:var(--text-muted); cursor:pointer; transition:all var(--transition); }
+    .detail-close:hover { background:var(--surface-2); color:var(--text); }
+    .detail-icon { width:48px; height:48px; border-radius:12px; display:flex; align-items:center; justify-content:center; margin-bottom:14px; font-size:22px; }
+    .detail-title { font-size:1.1rem; font-weight:700; line-height:1.25; margin-bottom:4px; padding-right:28px; }
+    .detail-type { font-size:.75rem; text-transform:uppercase; letter-spacing:.08em; font-weight:600; color:var(--text-muted); margin-bottom:20px; }
+    .detail-meta { display:flex; flex-direction:column; gap:10px; margin-bottom:20px; }
+    .meta-row { display:flex; justify-content:space-between; align-items:center; font-size:.8rem; }
+    .meta-row__label { color:var(--text-muted); }
+    .meta-row__value { font-weight:500; }
+    .status-badge { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:20px; font-size:.73rem; font-weight:600; letter-spacing:.04em; }
+    .status-badge::before { content:''; width:6px; height:6px; border-radius:50%; background:currentColor; }
+    .status-badge.online  { background:rgba(79,247,184,.15); color:#4ff7b8; }
+    .status-badge.offline { background:rgba(247,79,110,.15); color:#f74f6e; }
+    .status-badge.standby { background:rgba(247,193,79,.15); color:#f7c14f; }
+
+    ::-webkit-scrollbar{width:6px} ::-webkit-scrollbar-track{background:transparent} ::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+  </style>
+</head>
+<body>
+<div class="app">
+  <header class="toolbar">
+    <div class="toolbar__brand">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+        <rect x="2" y="2" width="7" height="7" rx="1" fill="currentColor" opacity=".9"/>
+        <rect x="11" y="2" width="7" height="7" rx="1" fill="currentColor" opacity=".6"/>
+        <rect x="2" y="11" width="7" height="7" rx="1" fill="currentColor" opacity=".6"/>
+        <rect x="11" y="11" width="7" height="7" rx="1" fill="currentColor" opacity=".3"/>
+      </svg>
+      <span>Hordecore — Floor Plan</span>
+    </div>
+    <div class="toolbar__filters">
+      <button class="filter-btn active" data-filter="all">All</button>
+      <button class="filter-btn" data-filter="office"><span class="pin-dot pin-dot--office"></span>Offices</button>
+      <button class="filter-btn" data-filter="pump"><span class="pin-dot pin-dot--pump"></span>Pumps</button>
+      <button class="filter-btn" data-filter="light"><span class="pin-dot pin-dot--light"></span>Lights</button>
+      <button class="filter-btn" data-filter="hvac"><span class="pin-dot pin-dot--hvac"></span>HVAC</button>
+    </div>
+    <div class="toolbar__actions">
+      <button class="icon-btn" id="zoom-out" aria-label="Zoom out">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.5"/><path d="M11 11L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M5 7h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon-btn" id="zoom-in" aria-label="Zoom in">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.5"/><path d="M11 11L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M7 5v4M5 7h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon-btn" id="zoom-reset" aria-label="Reset view">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8a5 5 0 1 0 .9-2.9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M1 5l2 1 1-2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="canvas-wrap" id="canvas-wrap">
+    <div class="canvas" id="canvas">
+      <!-- Procedural floor plan SVG (placeholder for floor.jpg) -->
+      <svg class="floor-svg" viewBox="0 0 1400 787" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(255,255,255,.04)" stroke-width="1"/>
+          </pattern>
+          <filter id="shadow"><feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="rgba(0,0,0,.6)"/></filter>
+        </defs>
+
+        <!-- Background -->
+        <rect width="1400" height="787" fill="#131720"/>
+        <rect width="1400" height="787" fill="url(#grid)"/>
+
+        <!-- Outer building shell -->
+        <rect x="80" y="40" width="1240" height="700" rx="4" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="2"/>
+
+        <!-- ── North wing rooms ── -->
+        <!-- Executive Suite -->
+        <rect x="860" y="50" width="280" height="200" rx="2" fill="rgba(79,142,247,.05)" stroke="rgba(79,142,247,.2)" stroke-width="1.5"/>
+        <!-- Open Workspace -->
+        <rect x="500" y="50" width="360" height="250" rx="2" fill="rgba(255,255,255,.03)" stroke="rgba(255,255,255,.1)" stroke-width="1.5"/>
+        <!-- Meeting Room A -->
+        <rect x="200" y="50" width="300" height="200" rx="2" fill="rgba(255,255,255,.03)" stroke="rgba(255,255,255,.1)" stroke-width="1.5"/>
+
+        <!-- ── East strip (Server Room) ── -->
+        <rect x="1140" y="250" width="180" height="240" rx="2" fill="rgba(247,79,110,.05)" stroke="rgba(247,79,110,.2)" stroke-width="1.5"/>
+
+        <!-- ── Central utility corridor ── -->
+        <rect x="300" y="490" width="480" height="150" rx="2" fill="rgba(255,255,255,.02)" stroke="rgba(255,255,255,.08)" stroke-width="1"/>
+
+        <!-- ── Kitchen ── -->
+        <rect x="520" y="340" width="320" height="220" rx="2" fill="rgba(255,255,255,.03)" stroke="rgba(255,255,255,.1)" stroke-width="1.5"/>
+
+        <!-- ── Storage ── -->
+        <rect x="900" y="580" width="240" height="150" rx="2" fill="rgba(255,255,255,.02)" stroke="rgba(255,255,255,.08)" stroke-width="1"/>
+
+        <!-- ── Stairwell ── -->
+        <rect x="1060" y="440" width="120" height="160" rx="2" fill="rgba(255,255,255,.03)" stroke="rgba(255,255,255,.1)" stroke-width="1"/>
+        <!-- stair lines -->
+        <line x1="1060" y1="458" x2="1180" y2="458" stroke="rgba(255,255,255,.12)" stroke-width="1"/>
+        <line x1="1060" y1="476" x2="1180" y2="476" stroke="rgba(255,255,255,.12)" stroke-width="1"/>
+        <line x1="1060" y1="494" x2="1180" y2="494" stroke="rgba(255,255,255,.12)" stroke-width="1"/>
+        <line x1="1060" y1="512" x2="1180" y2="512" stroke="rgba(255,255,255,.12)" stroke-width="1"/>
+        <line x1="1060" y1="530" x2="1180" y2="530" stroke="rgba(255,255,255,.12)" stroke-width="1"/>
+
+        <!-- ── HVAC / rooftop units (west side) ── -->
+        <rect x="88" y="360" width="200" height="340" rx="2" fill="rgba(79,247,184,.04)" stroke="rgba(79,247,184,.15)" stroke-width="1.5"/>
+        <!-- unit boxes -->
+        <rect x="100" y="380" width="60" height="50" rx="2" fill="rgba(79,247,184,.08)" stroke="rgba(79,247,184,.25)" stroke-width="1"/>
+        <rect x="172" y="380" width="60" height="50" rx="2" fill="rgba(79,247,184,.08)" stroke="rgba(79,247,184,.25)" stroke-width="1"/>
+        <rect x="100" y="444" width="60" height="50" rx="2" fill="rgba(79,247,184,.08)" stroke="rgba(79,247,184,.25)" stroke-width="1"/>
+        <rect x="172" y="444" width="60" height="50" rx="2" fill="rgba(79,247,184,.08)" stroke="rgba(79,247,184,.25)" stroke-width="1"/>
+        <rect x="100" y="508" width="60" height="50" rx="2" fill="rgba(79,247,184,.08)" stroke="rgba(79,247,184,.25)" stroke-width="1"/>
+        <rect x="172" y="508" width="60" height="50" rx="2" fill="rgba(79,247,184,.08)" stroke="rgba(79,247,184,.25)" stroke-width="1"/>
+        <rect x="100" y="572" width="60" height="50" rx="2" fill="rgba(79,247,184,.08)" stroke="rgba(79,247,184,.25)" stroke-width="1"/>
+        <rect x="172" y="572" width="60" height="50" rx="2" fill="rgba(79,247,184,.08)" stroke="rgba(79,247,184,.25)" stroke-width="1"/>
+
+        <!-- Pipe runs (red = hot water, grey = supply) -->
+        <path d="M 300 350 L 300 600 L 780 600" stroke="rgba(247,79,110,.35)" stroke-width="2.5" fill="none"/>
+        <path d="M 500 340 L 500 600" stroke="rgba(247,79,110,.25)" stroke-width="2" fill="none"/>
+        <path d="M 420 350 L 420 580 L 680 580" stroke="rgba(180,180,200,.15)" stroke-width="2" fill="none"/>
+        <path d="M 300 350 L 840 350" stroke="rgba(180,180,200,.12)" stroke-width="1.5" fill="none"/>
+        <path d="M 840 350 L 840 580 L 900 580" stroke="rgba(180,180,200,.12)" stroke-width="1.5" fill="none"/>
+
+        <!-- Globe lights (ceiling fixtures) -->
+        <circle cx="650" cy="100" r="16" fill="rgba(247,193,79,.12)" stroke="rgba(247,193,79,.4)" stroke-width="1.5"/>
+        <circle cx="650" cy="100" r="6" fill="rgba(247,193,79,.6)"/>
+        <circle cx="820" cy="120" r="16" fill="rgba(247,193,79,.12)" stroke="rgba(247,193,79,.4)" stroke-width="1.5"/>
+        <circle cx="820" cy="120" r="6" fill="rgba(247,193,79,.6)"/>
+        <circle cx="980" cy="80" r="16" fill="rgba(247,193,79,.12)" stroke="rgba(247,193,79,.4)" stroke-width="1.5"/>
+        <circle cx="980" cy="80" r="6" fill="rgba(247,193,79,.6)"/>
+        <circle cx="720" cy="210" r="16" fill="rgba(247,193,79,.08)" stroke="rgba(247,193,79,.25)" stroke-width="1"/>
+        <circle cx="720" cy="210" r="6" fill="rgba(247,193,79,.4)"/>
+        <circle cx="1010" cy="280" r="16" fill="rgba(247,193,79,.12)" stroke="rgba(247,193,79,.4)" stroke-width="1.5"/>
+        <circle cx="1010" cy="280" r="6" fill="rgba(247,193,79,.6)"/>
+        <circle cx="1100" cy="340" r="16" fill="rgba(247,193,79,.06)" stroke="rgba(247,193,79,.2)" stroke-width="1"/>
+        <circle cx="1100" cy="340" r="6" fill="rgba(247,193,79,.25)"/>
+
+        <!-- Room labels (subtle) -->
+        <text x="998" y="158" text-anchor="middle" fill="rgba(79,142,247,.4)" font-size="11" font-family="system-ui" font-weight="600" letter-spacing="1">EXECUTIVE SUITE</text>
+        <text x="680" y="175" text-anchor="middle" fill="rgba(255,255,255,.2)" font-size="11" font-family="system-ui" font-weight="600" letter-spacing="1">OPEN WORKSPACE</text>
+        <text x="350" y="155" text-anchor="middle" fill="rgba(255,255,255,.2)" font-size="11" font-family="system-ui" font-weight="600" letter-spacing="1">MEETING ROOM A</text>
+        <text x="1230" y="375" text-anchor="middle" fill="rgba(247,79,110,.35)" font-size="10" font-family="system-ui" font-weight="600" letter-spacing="1">SERVER ROOM</text>
+        <text x="680" y="440" text-anchor="middle" fill="rgba(255,255,255,.18)" font-size="11" font-family="system-ui" font-weight="600" letter-spacing="1">KITCHEN &amp; BREAK</text>
+        <text x="185" y="500" text-anchor="middle" fill="rgba(79,247,184,.3)" font-size="10" font-family="system-ui" font-weight="600" letter-spacing="1">HVAC ZONE</text>
+      </svg>
+
+      <div class="pins-layer" id="pins-layer"></div>
+    </div>
+  </main>
+
+  <aside class="detail-panel" id="detail-panel">
+    <div class="detail-panel__empty" id="empty-state">
+      <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+        <circle cx="20" cy="20" r="18" stroke="currentColor" stroke-width="1.5" opacity=".3"/>
+        <path d="M20 14v8M20 26v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <p>Select a pin to view details</p>
+    </div>
+    <div class="detail-panel__content" id="detail-content" hidden>
+      <button class="detail-close" id="detail-close">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+      <div class="detail-icon" id="detail-icon"></div>
+      <h2 class="detail-title" id="detail-title"></h2>
+      <p class="detail-type" id="detail-type"></p>
+      <div class="detail-meta" id="detail-meta"></div>
+      <div class="detail-status-row"><span class="status-badge" id="detail-status"></span></div>
+    </div>
+  </aside>
+</div>
+
+<script>
+const PINS=[
+  {id:'office-01',type:'office',label:'Executive Suite',x:72,y:14,meta:{Floor:'L3',Area:'180 m²',Capacity:'12 people'},status:'online'},
+  {id:'office-02',type:'office',label:'Open Workspace',x:55,y:22,meta:{Floor:'L3',Area:'420 m²',Capacity:'48 people'},status:'online'},
+  {id:'office-03',type:'office',label:'Meeting Room A',x:40,y:18,meta:{Floor:'L3',Area:'60 m²',Capacity:'10 people'},status:'standby'},
+  {id:'office-04',type:'office',label:'Server Room',x:84,y:38,meta:{Floor:'L3',Area:'45 m²',Access:'Restricted'},status:'online'},
+  {id:'office-05',type:'office',label:'Kitchen & Break',x:60,y:55,meta:{Floor:'L3',Area:'95 m²',Capacity:'30 people'},status:'online'},
+  {id:'office-06',type:'office',label:'Storage',x:78,y:80,meta:{Floor:'L3',Area:'70 m²',Access:'Staff only'},status:'standby'},
+  {id:'office-07',type:'office',label:'Stairwell North',x:87,y:62,meta:{Floor:'L3',Area:'32 m²',Access:'Public'},status:'online'},
+  {id:'office-08',type:'office',label:'Utility Corridor',x:44,y:70,meta:{Floor:'L3',Area:'85 m²',Access:'Maintenance'},status:'standby'},
+  {id:'pump-01',type:'pump',label:'Pump Station A',x:37,y:46,meta:{Model:'Grundfos CM10',Flow:'120 L/min',Pressure:'4.2 bar'},status:'online'},
+  {id:'pump-02',type:'pump',label:'Pump Station B',x:50,y:52,meta:{Model:'Grundfos CM10',Flow:'95 L/min',Pressure:'3.8 bar'},status:'standby'},
+  {id:'pump-03',type:'pump',label:'Fire Pump',x:29,y:60,meta:{Model:'Ebara FP-80',Flow:'500 L/min',Pressure:'8.5 bar'},status:'online'},
+  {id:'pump-04',type:'pump',label:'Chiller Pump',x:55,y:43,meta:{Model:'Taco 4900',Flow:'200 L/min',Pressure:'5.1 bar'},status:'offline'},
+  {id:'light-01',type:'light',label:'Globe Light 1',x:47,y:9,meta:{Type:'LED Globe',Wattage:'18 W',Zone:'Central'},status:'online'},
+  {id:'light-02',type:'light',label:'Globe Light 2',x:59,y:12,meta:{Type:'LED Globe',Wattage:'18 W',Zone:'North Wing'},status:'online'},
+  {id:'light-03',type:'light',label:'Globe Light 3',x:71,y:7,meta:{Type:'LED Globe',Wattage:'18 W',Zone:'North Wing'},status:'online'},
+  {id:'light-04',type:'light',label:'Globe Light 4',x:52,y:22,meta:{Type:'LED Globe',Wattage:'18 W',Zone:'Central'},status:'standby'},
+  {id:'light-05',type:'light',label:'Globe Light 5',x:73,y:30,meta:{Type:'LED Globe',Wattage:'18 W',Zone:'East Wing'},status:'online'},
+  {id:'light-06',type:'light',label:'Globe Light 6',x:80,y:38,meta:{Type:'LED Globe',Wattage:'18 W',Zone:'South-East'},status:'offline'},
+  {id:'hvac-01',type:'hvac',label:'AHU — Unit 1',x:13,y:50,meta:{Model:'Daikin AHU-4',Airflow:'8000 CFM',Zone:'West Wing'},status:'online'},
+  {id:'hvac-02',type:'hvac',label:'AHU — Unit 2',x:16,y:62,meta:{Model:'Daikin AHU-4',Airflow:'8000 CFM',Zone:'West Wing'},status:'online'},
+  {id:'hvac-03',type:'hvac',label:'AHU — Unit 3',x:10,y:72,meta:{Model:'Daikin AHU-2',Airflow:'4000 CFM',Zone:'Rooftop'},status:'standby'},
+  {id:'hvac-04',type:'hvac',label:'Cooling Tower',x:9,y:84,meta:{Model:'Evapco AT-150',Capacity:'150 ton',Zone:'Rooftop'},status:'online'},
+];
+const ICONS={
+  office:`<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="1" y="1" width="10" height="10" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M1 5h10" stroke="currentColor" stroke-width="1.3"/><path d="M5 5v6" stroke="currentColor" stroke-width="1.3"/></svg>`,
+  pump:`<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1.3"/><circle cx="6" cy="6" r="1.5" fill="currentColor"/><path d="M6 1.5V3M6 9v1.5M1.5 6H3M9 6h1.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`,
+  light:`<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="5" r="2.5" stroke="currentColor" stroke-width="1.3"/><path d="M6 8v2M4 9.5h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M6 1V2M10 5h1M1 5h1M8.6 2.4l-.7.7M4.1 3.1l-.7-.7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+  hvac:`<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="1" y="3" width="10" height="6" rx="1.2" stroke="currentColor" stroke-width="1.3"/><path d="M4 6h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M3 1.5L3 3M6 1.5V3M9 1.5V3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+};
+const LARGE_ICONS={office:'🏢',pump:'⚙️',light:'💡',hvac:'❄️'};
+
+let activeFilter='all', selectedId=null, scale=1, tx=0, ty=0;
+
+const canvasWrap=document.getElementById('canvas-wrap');
+const canvas=document.getElementById('canvas');
+const pinsLayer=document.getElementById('pins-layer');
+const emptyState=document.getElementById('empty-state');
+const detailContent=document.getElementById('detail-content');
+const detailIcon=document.getElementById('detail-icon');
+const detailTitle=document.getElementById('detail-title');
+const detailType=document.getElementById('detail-type');
+const detailMeta=document.getElementById('detail-meta');
+const detailStatus=document.getElementById('detail-status');
+const detailClose=document.getElementById('detail-close');
+const floorSvg=document.querySelector('.floor-svg');
+
+function createPin(pin){
+  const el=document.createElement('div');
+  el.className='pin'; el.dataset.id=pin.id; el.dataset.type=pin.type;
+  el.setAttribute('role','button'); el.setAttribute('tabindex','0');
+  el.style.left=pin.x+'%'; el.style.top=pin.y+'%';
+  el.innerHTML=`<div class="pin__bubble"><span class="pin__icon">${ICONS[pin.type]}</span>${pin.label}</div><div class="pin__dot"></div>`;
+  el.addEventListener('click',e=>{e.stopPropagation();selectPin(pin.id);});
+  pinsLayer.appendChild(el);
+}
+PINS.forEach(createPin);
+
+function selectPin(id){
+  if(selectedId===id){deselectPin();return;}
+  if(selectedId) document.querySelector(`.pin[data-id="${selectedId}"]`)?.classList.remove('selected');
+  selectedId=id;
+  document.querySelector(`.pin[data-id="${id}"]`)?.classList.add('selected');
+  showDetail(PINS.find(p=>p.id===id));
+}
+function deselectPin(){
+  if(selectedId) document.querySelector(`.pin[data-id="${selectedId}"]`)?.classList.remove('selected');
+  selectedId=null; hideDetail();
+}
+function showDetail(pin){
+  emptyState.hidden=true; detailContent.hidden=false;
+  const colours={office:['rgba(79,142,247,.2)','#4f8ef7'],pump:['rgba(247,79,110,.2)','#f74f6e'],light:['rgba(247,193,79,.2)','#f7c14f'],hvac:['rgba(79,247,184,.2)','#4ff7b8']};
+  const [bg,fg]=colours[pin.type];
+  detailIcon.style.background=bg; detailIcon.style.color=fg; detailIcon.textContent=LARGE_ICONS[pin.type];
+  detailTitle.textContent=pin.label; detailType.textContent=pin.type.toUpperCase();
+  detailMeta.innerHTML=Object.entries(pin.meta).map(([k,v])=>`<div class="meta-row"><span class="meta-row__label">${k}</span><span class="meta-row__value">${v}</span></div>`).join('');
+  const labels={online:'Online',offline:'Offline',standby:'Standby'};
+  detailStatus.className=`status-badge ${pin.status}`; detailStatus.textContent=labels[pin.status];
+}
+function hideDetail(){emptyState.hidden=false; detailContent.hidden=true;}
+detailClose.addEventListener('click',deselectPin);
+
+document.querySelectorAll('.filter-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    activeFilter=btn.dataset.filter;
+    document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('.pin').forEach(p=>{
+      p.classList.toggle('hidden',activeFilter!=='all'&&p.dataset.type!==activeFilter);
+    });
+    if(selectedId){const sel=PINS.find(p=>p.id===selectedId);if(sel&&activeFilter!=='all'&&sel.type!==activeFilter)deselectPin();}
+  });
+});
+
+function applyTransform(){canvas.style.transform=`translate(${tx}px,${ty}px) scale(${scale})`;}
+function fitToView(){
+  const W=canvasWrap.clientWidth,H=canvasWrap.clientHeight;
+  const iW=floorSvg.clientWidth||1400,iH=floorSvg.clientHeight||787;
+  scale=Math.min(W/iW,H/iH)*.92;
+  tx=(W-iW*scale)/2; ty=(H-iH*scale)/2;
+  applyTransform();
+}
+window.addEventListener('load',fitToView);
+setTimeout(fitToView,100);
+
+function zoom(f,cx,cy){
+  const r=canvasWrap.getBoundingClientRect();
+  const px=cx??r.width/2,py=cy??r.height/2;
+  const ns=Math.max(.2,Math.min(5,scale*f)),ratio=ns/scale;
+  tx=px-ratio*(px-tx); ty=py-ratio*(py-ty); scale=ns; applyTransform();
+}
+document.getElementById('zoom-in').addEventListener('click',()=>zoom(1.15));
+document.getElementById('zoom-out').addEventListener('click',()=>zoom(1/1.15));
+document.getElementById('zoom-reset').addEventListener('click',fitToView);
+canvasWrap.addEventListener('wheel',e=>{e.preventDefault();const r=canvasWrap.getBoundingClientRect();zoom(e.deltaY<0?1.1:.9,e.clientX-r.left,e.clientY-r.top);},{passive:false});
+
+let dragging=false,lx=0,ly=0,didDrag=false;
+canvasWrap.addEventListener('pointerdown',e=>{if(e.target.closest('.pin'))return;dragging=true;didDrag=false;lx=e.clientX;ly=e.clientY;canvasWrap.classList.add('dragging');canvasWrap.setPointerCapture(e.pointerId);});
+canvasWrap.addEventListener('pointermove',e=>{if(!dragging)return;const dx=e.clientX-lx,dy=e.clientY-ly;if(Math.abs(dx)+Math.abs(dy)>2)didDrag=true;tx+=dx;ty+=dy;lx=e.clientX;ly=e.clientY;applyTransform();});
+canvasWrap.addEventListener('pointerup',()=>{dragging=false;canvasWrap.classList.remove('dragging');});
+canvasWrap.addEventListener('click',e=>{if(didDrag){didDrag=false;return;}if(!e.target.closest('.pin'))deselectPin();});
+</script>
+</body>
+</html>
