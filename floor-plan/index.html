@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Floor Plan — Hordecore</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <div class="app">
+
+    <!-- Toolbar -->
+    <header class="toolbar">
+      <div class="toolbar__brand">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="7" height="7" rx="1" fill="currentColor" opacity=".9"/>
+          <rect x="11" y="2" width="7" height="7" rx="1" fill="currentColor" opacity=".6"/>
+          <rect x="2" y="11" width="7" height="7" rx="1" fill="currentColor" opacity=".6"/>
+          <rect x="11" y="11" width="7" height="7" rx="1" fill="currentColor" opacity=".3"/>
+        </svg>
+        <span>Hordecore — Floor Plan</span>
+      </div>
+
+      <div class="toolbar__filters" role="group" aria-label="Filter pins">
+        <button class="filter-btn active" data-filter="all">All</button>
+        <button class="filter-btn" data-filter="office">
+          <span class="pin-dot pin-dot--office"></span>Offices
+        </button>
+        <button class="filter-btn" data-filter="pump">
+          <span class="pin-dot pin-dot--pump"></span>Pumps
+        </button>
+        <button class="filter-btn" data-filter="light">
+          <span class="pin-dot pin-dot--light"></span>Lights
+        </button>
+        <button class="filter-btn" data-filter="hvac">
+          <span class="pin-dot pin-dot--hvac"></span>HVAC
+        </button>
+      </div>
+
+      <div class="toolbar__actions">
+        <button class="icon-btn" id="zoom-out" aria-label="Zoom out">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M11 11L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            <path d="M5 7h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="zoom-in" aria-label="Zoom in">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M11 11L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            <path d="M7 5v4M5 7h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="zoom-reset" aria-label="Reset view">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <path d="M3 8a5 5 0 1 0 .9-2.9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            <path d="M1 5l2 1 1-2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main canvas -->
+    <main class="canvas-wrap" id="canvas-wrap">
+      <div class="canvas" id="canvas">
+        <img
+          class="floor-img"
+          id="floor-img"
+          src="floor.jpg"
+          alt="Building floor plan — top view"
+          draggable="false"
+        />
+
+        <!-- Pins injected by JS -->
+        <div class="pins-layer" id="pins-layer"></div>
+      </div>
+    </main>
+
+    <!-- Detail panel -->
+    <aside class="detail-panel" id="detail-panel" aria-live="polite">
+      <div class="detail-panel__empty">
+        <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <circle cx="20" cy="20" r="18" stroke="currentColor" stroke-width="1.5" opacity=".3"/>
+          <path d="M20 14v8M20 26v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <p>Select a pin to view details</p>
+      </div>
+      <div class="detail-panel__content" id="detail-content" hidden>
+        <button class="detail-close" id="detail-close" aria-label="Close panel">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <div class="detail-icon" id="detail-icon"></div>
+        <h2 class="detail-title" id="detail-title"></h2>
+        <p class="detail-type" id="detail-type"></p>
+        <div class="detail-meta" id="detail-meta"></div>
+        <div class="detail-status-row">
+          <span class="status-badge" id="detail-status"></span>
+        </div>
+      </div>
+    </aside>
+
+  </div>
+
+  <script src="pins.js"></script>
+</body>
+</html>
